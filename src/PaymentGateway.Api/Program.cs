@@ -9,10 +9,10 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-builder.Services.AddSingleton<PaymentsRepository>();
+builder.Services.AddSingleton<IPaymentsRepository, PaymentsRepository>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton<PaymentRequestValidator>();
+builder.Services.AddSingleton<IPaymentRequestValidator, PaymentRequestValidator>();
 builder.Services.AddHttpClient<IBankClient, BankClient>(client =>
 {
     var baseUrl = builder.Configuration["BankClient:BaseUrl"]

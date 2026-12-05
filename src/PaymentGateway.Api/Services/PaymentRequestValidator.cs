@@ -4,6 +4,7 @@ using PaymentGateway.Api.Models.Requests;
 namespace PaymentGateway.Api.Services;
 
 public class PaymentRequestValidator(TimeProvider timeProvider, ILogger<PaymentRequestValidator> logger)
+    : IPaymentRequestValidator
 {
     private static readonly HashSet<string> SupportedCurrencies = new(StringComparer.Ordinal)
     {

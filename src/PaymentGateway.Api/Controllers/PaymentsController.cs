@@ -11,7 +11,7 @@ namespace PaymentGateway.Api.Controllers;
 [ApiController]
 public class PaymentsController(
     IPaymentService paymentService,
-    PaymentRequestValidator paymentRequestValidator,
+    IPaymentRequestValidator paymentRequestValidator,
     ILogger<PaymentsController> logger) : Controller
 {
     private string TraceId => Activity.Current?.Id ?? HttpContext.TraceIdentifier;

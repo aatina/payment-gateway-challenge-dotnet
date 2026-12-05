@@ -29,14 +29,9 @@ public class GetPaymentTests
             Currency = "GBP"
         };
 
-        var paymentsRepository = new PaymentsRepository();
-        paymentsRepository.Add(payment);
-
-        var webApplicationFactory = new WebApplicationFactory<PaymentsController>();
-        var client = webApplicationFactory.WithWebHostBuilder(builder =>
-            builder.ConfigureServices(services => ((ServiceCollection)services)
-                .AddSingleton(paymentsRepository)))
-            .CreateClient();
+        using var factory = new WebApplicationFactory<PaymentsController>();
+        using var client = factory.CreateClient();
+        factory.Services.GetRequiredService<IPaymentsRepository>().Add(payment);
 
         // Act
         var response = await client.GetAsync($"/api/Payments/{payment.Id}");
@@ -45,6 +40,7 @@ public class GetPaymentTests
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.NotNull(paymentResponse);
+        Assert.Equal(payment.Id, paymentResponse!.Id);
     }
 
     [Fact]

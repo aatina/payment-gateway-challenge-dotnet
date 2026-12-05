@@ -4,12 +4,10 @@ using System.Collections.Concurrent;
 
 namespace PaymentGateway.Api.Services;
 
-public class PaymentsRepository
+public class PaymentsRepository : IPaymentsRepository
 {
     private readonly ConcurrentDictionary<Guid, PostPaymentResponse> _payments = new();
 
-    public IEnumerable<PostPaymentResponse> Payments => _payments.Values;
-    
     public void Add(PostPaymentResponse payment)
     {
         _payments.TryAdd(payment.Id, payment);

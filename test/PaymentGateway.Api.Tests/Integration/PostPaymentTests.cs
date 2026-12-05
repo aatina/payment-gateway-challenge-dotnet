@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 using PaymentGateway.Api.Controllers;
 using PaymentGateway.Api.Models.Requests;
+using PaymentGateway.Api.Models.Responses;
 using PaymentGateway.Api.Services;
 using PaymentGateway.Api.Tests.Integration.Helpers;
 
@@ -50,14 +51,15 @@ public class PostPaymentTests
     {
         using var bank = new StubBankHandler(HttpStatusCode.ServiceUnavailable);
         using var factory = new WebApplicationFactory<PaymentsController>();
-        using var app = WithBankStub(factory, bank);
+        var repository = new RecordingRepository();
+        using var app = WithBankStub(factory, bank, repository);
         using var client = app.CreateClient();
 
         using var response = await client.PostAsJsonAsync("/api/payments", CreateValidPaymentRequest());
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Equal(1, bank.CallCount);
-        Assert.Empty(app.Services.GetRequiredService<PaymentsRepository>().Payments);
+        Assert.Equal(0, repository.AddCount);
     }
 
     [Fact]
@@ -65,7 +67,8 @@ public class PostPaymentTests
     {
         using var bank = new StubBankHandler(HttpStatusCode.OK, authorized: true);
         using var factory = new WebApplicationFactory<PaymentsController>();
-        using var app = WithBankStub(factory, bank);
+        var repository = new RecordingRepository();
+        using var app = WithBankStub(factory, bank, repository);
         using var client = app.CreateClient();
         var request = CreateValidPaymentRequest();
         request.CardNumber = "123"; // Too short
@@ -82,7 +85,7 @@ public class PostPaymentTests
             new[] { nameof(request.Amount), nameof(request.CardNumber) },
             errors.Keys.OrderBy(key => key, StringComparer.Ordinal));
         Assert.Equal(0, bank.CallCount);
-        Assert.Empty(app.Services.GetRequiredService<PaymentsRepository>().Payments);
+        Assert.Equal(0, repository.AddCount);
     }
 
     private static async Task AssertGetResponseMatchesAsync(
@@ -103,10 +106,23 @@ public class PostPaymentTests
     }
 
     private static WebApplicationFactory<PaymentsController> WithBankStub(
-        WebApplicationFactory<PaymentsController> factory, StubBankHandler bank)
+        WebApplicationFactory<PaymentsController> factory, StubBankHandler bank, IPaymentsRepository? repository = null)
     {
         return factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-            services.ConfigureHttpClientDefaults(client => client.ConfigurePrimaryHttpMessageHandler(() => bank))));
+        {
+            services.ConfigureHttpClientDefaults(client => client.ConfigurePrimaryHttpMessageHandler(() => bank));
+            if (repository is not null)
+                services.AddSingleton(repository);
+        }));
+    }
+
+
+    // review: not sure, feels like skirting the line between integration and unit test.
+    private sealed class RecordingRepository : IPaymentsRepository
+    {
+        public int AddCount { get; private set; }
+        public void Add(PostPaymentResponse payment) => AddCount++;
+        public PostPaymentResponse? Get(Guid id) => throw new NotSupportedException();
     }
 
     private static PostPaymentRequest CreateValidPaymentRequest()

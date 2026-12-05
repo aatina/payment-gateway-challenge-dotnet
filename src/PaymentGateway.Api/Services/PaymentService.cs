@@ -4,7 +4,7 @@ using PaymentGateway.Api.Models.Responses;
 
 namespace PaymentGateway.Api.Services;
 
-public sealed class PaymentService(IBankClient bankClient, PaymentsRepository repository, ILogger<PaymentService> logger)
+public sealed class PaymentService(IBankClient bankClient, IPaymentsRepository repository, ILogger<PaymentService> logger)
     : IPaymentService
 {
     public async Task<PostPaymentResponse> ProcessAsync(ValidatedPayment payment, CancellationToken cancellationToken)
