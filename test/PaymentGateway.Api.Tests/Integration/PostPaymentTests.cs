@@ -46,10 +46,12 @@ public class PostPaymentTests
         await AssertGetResponseMatchesAsync(client, id, payment);
     }
 
-    [Fact]
-    public async Task ReturnsServiceUnavailableWithoutSavingWhenTheBankIsUnavailable()
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.BadRequest)]
+    public async Task ReturnsBadGatewayWithoutSavingWhenBankAuthorizationFails(HttpStatusCode bankStatus)
     {
-        using var bank = new StubBankHandler(HttpStatusCode.ServiceUnavailable);
+        using var bank = new StubBankHandler(bankStatus);
         using var factory = new WebApplicationFactory<PaymentsController>();
         var repository = new RecordingRepository();
         using var app = WithBankStub(factory, bank, repository);
@@ -57,7 +59,12 @@ public class PostPaymentTests
 
         using var response = await client.PostAsJsonAsync("/api/payments", CreateValidPaymentRequest());
 
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.NotNull(problem);
+        Assert.Equal(502, problem!.Status);
+        Assert.Equal("The payment could not be processed by the bank.", problem.Title);
+        Assert.Null(problem.Detail);
         Assert.Equal(1, bank.CallCount);
         Assert.Equal(0, repository.AddCount);
     }
@@ -79,7 +86,9 @@ public class PostPaymentTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
         Assert.NotNull(problem);
-        var errors = problem!.Errors;
+        Assert.Equal("Payment rejected.", problem!.Title);
+        Assert.Equal("The request contained invalid payment details, so no payment was created.", problem.Detail);
+        var errors = problem.Errors;
         Assert.Equal(2, errors.Values.Sum(messages => messages.Length));
         Assert.Equal(
             new[] { nameof(request.Amount), nameof(request.CardNumber) },

@@ -8,6 +8,7 @@ public enum BankFailure
     Timeout
 }
 
+// review: is this needed or overengineering?
 public sealed class BankAuthorizationException(BankFailure reason, Exception innerException)
     : Exception($"Bank authorization failed ({reason}).", innerException)
 {

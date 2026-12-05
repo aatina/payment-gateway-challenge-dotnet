@@ -14,6 +14,7 @@ public class PaymentsController(
     IPaymentRequestValidator paymentRequestValidator,
     ILogger<PaymentsController> logger) : Controller
 {
+    // review: i dont like there being two values for this
     private string TraceId => Activity.Current?.Id ?? HttpContext.TraceIdentifier;
 
     [HttpPost]
@@ -23,29 +24,27 @@ public class PaymentsController(
         var payment = paymentRequestValidator.Parse(request, out var errors);
         if (payment is null)
         {
+            // Rejected
             logger.LogInformation(
                 "Payment rejected by validation. TraceId={TraceId} ErrorCount={ErrorCount}", TraceId, errors.Count);
 
             foreach (var (field, message) in errors)
                 ModelState.AddModelError(field, message);
 
-            return ValidationProblem(ModelState);
+            return ValidationProblem(
+                title: "Payment rejected.",
+                detail: "The request contained invalid payment details, so no payment was created.",
+                modelStateDictionary: ModelState);
         }
 
         try
         {
             return Ok(await paymentService.ProcessAsync(payment, cancellationToken));
         }
-        catch (BankAuthorizationException exception)
+        catch (BankAuthorizationException)
         {
-            return exception.Reason switch
-            {
-                BankFailure.Unavailable => Problem(statusCode: 503, title: "Bank authorization failed."),
-                BankFailure.Timeout => Problem(statusCode: 503, title: "Bank authorization timed out."),
-                BankFailure.InvalidResponse => Problem(statusCode: 502, title: "Invalid bank response."),
-                BankFailure.UnsuccessfulResponse => Problem(statusCode: 502, title: "Bank authorization failed."),
-                _ => throw new ArgumentOutOfRangeException(nameof(exception.Reason))
-            };
+            return Problem(statusCode: StatusCodes.Status502BadGateway,
+                title: "The payment could not be processed by the bank.");
         }
     }
 

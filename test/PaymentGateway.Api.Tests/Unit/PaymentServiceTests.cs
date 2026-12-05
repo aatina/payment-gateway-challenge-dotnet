@@ -1,4 +1,6 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using PaymentGateway.Api.Models;
 using PaymentGateway.Api.Services;
 
@@ -27,6 +29,23 @@ public class PaymentServiceTests
         Assert.Equal(expected, result.Status);
         Assert.Equal("0123", result.CardNumberLastFour);
         Assert.Same(result, service.Get(result.Id));
+    }
+
+    [Fact]
+    public async Task LogsTheBankExceptionAndFailureReason()
+    {
+        var failure = new BankAuthorizationException(BankFailure.Timeout, new TimeoutException());
+        var bank = new StubBankClient((_, _) => throw failure);
+        var logger = new FakeLogger<PaymentService>();
+        var service = new PaymentService(bank, new PaymentsRepository(), logger);
+
+        await Assert.ThrowsAsync<BankAuthorizationException>(() =>
+            service.ProcessAsync(TestPayments.Create(), CancellationToken.None));
+
+        var log = Assert.Single(logger.Collector.GetSnapshot());
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Same(failure, log.Exception);
+        Assert.Equal("Timeout", log.GetStructuredStateValue("Reason"));
     }
 
     private sealed class StubBankClient(Func<ValidatedPayment, CancellationToken, Task<bool>> authorize) : IBankClient

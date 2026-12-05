@@ -17,7 +17,7 @@ public sealed class PaymentService(IBankClient bankClient, IPaymentsRepository r
         }
         catch (BankAuthorizationException exception)
         {
-            logger.LogWarning(
+            logger.LogWarning(exception,
                 "Bank authorization failed. TraceId={TraceId} Reason={Reason} BankDurationMs={BankDurationMs}",
                 Activity.Current?.Id, exception.Reason, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
             throw;
