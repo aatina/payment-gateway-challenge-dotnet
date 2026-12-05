@@ -12,6 +12,12 @@ builder.Services.AddSwaggerGen();
 builder.Services.AddSingleton<PaymentsRepository>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<PaymentRequestValidator>();
+builder.Services.AddHttpClient<BankClient>(client =>
+{
+    var baseUrl = builder.Configuration["BankClient:BaseUrl"]
+        ?? throw new InvalidOperationException("BankClient:BaseUrl is required.");
+    client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/", UriKind.Absolute);
+});
 
 var app = builder.Build();
 
