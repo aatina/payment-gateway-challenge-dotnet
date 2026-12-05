@@ -213,6 +213,20 @@ public class PaymentRequestValidatorTests
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(-500)]
+    public void RejectsNonPositiveAmounts(int amount)
+    {
+        var request = CreateValidRequest();
+        request.Amount = amount;
+
+        var payment = _validator.Parse(request, out var errors);
+
+        Assert.Null(payment);
+        Assert.Equal(nameof(request.Amount), Assert.Single(errors).Key);
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(1050)]
     public void AcceptsAnIntegerAmountInMinorUnits(int value)

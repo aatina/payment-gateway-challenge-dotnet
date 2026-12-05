@@ -35,6 +35,8 @@ public class PaymentRequestValidator(TimeProvider timeProvider, ILogger<PaymentR
         validationErrors = errors;
         if (request.Amount is not int amount)
             errors[nameof(request.Amount)] = "Amount is required.";
+        else if (amount <= 0)
+            errors[nameof(request.Amount)] = "Amount must be greater than zero.";
         else if (errors.Count == 0)
             return new ValidatedPayment(cardNumber, month, year, currency, amount, cvv);
 
