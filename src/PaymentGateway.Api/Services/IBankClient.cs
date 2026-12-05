@@ -1,13 +1,8 @@
+using PaymentGateway.Api.Models;
+
 namespace PaymentGateway.Api.Services;
 
 public interface IBankClient
 {
-    Task<bool> AuthorizeAsync(
-        string cardNumber,
-        int expiryMonth,
-        int expiryYear,
-        string currency,
-        int amount,
-        string cvv,
-        CancellationToken cancellationToken);
+    Task<bool> AuthorizeAsync(ValidatedPayment payment, CancellationToken cancellationToken);
 }

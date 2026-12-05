@@ -24,7 +24,7 @@ public class BankClientTests
             using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
             var fields = body.RootElement;
             Assert.Equal("2222405343240123", fields.GetProperty("card_number").GetString());
-            Assert.Equal("04/2030", fields.GetProperty("expiry_date").GetString());
+            Assert.Equal($"04/{DateTime.UtcNow.Year + 1:D4}", fields.GetProperty("expiry_date").GetString());
             Assert.Equal("GBP", fields.GetProperty("currency").GetString());
             Assert.Equal(1050, fields.GetProperty("amount").GetInt32());
             Assert.Equal("012", fields.GetProperty("cvv").GetString());
@@ -42,16 +42,16 @@ public class BankClientTests
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.BadRequest)]
-    [InlineData(HttpStatusCode.ServiceUnavailable)]
-    public async Task ReportsUnsuccessfulBankResponsesAsHttpFailures(HttpStatusCode bankStatus)
+    [InlineData(HttpStatusCode.BadRequest, BankFailure.UnsuccessfulResponse)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, BankFailure.Unavailable)]
+    public async Task ClassifiesUnsuccessfulBankResponses(HttpStatusCode bankStatus, BankFailure expected)
     {
         using var httpClient = CreateHttpClient((_, _) =>
             Task.FromResult(new HttpResponseMessage(bankStatus)));
 
-        var error = await Assert.ThrowsAsync<HttpRequestException>(() => AuthorizeAsync(new BankClient(httpClient, _logger)));
+        var error = await Assert.ThrowsAsync<BankAuthorizationException>(() => AuthorizeAsync(new BankClient(httpClient, _logger)));
 
-        Assert.Equal(bankStatus, error.StatusCode);
+        Assert.Equal(expected, error.Reason);
         var log = Assert.Single(_logger.Collector.GetSnapshot());
         Assert.Equal(LogLevel.Debug, log.Level);
         Assert.Equal($"Bank returned HTTP {(int)bankStatus}", log.Message);
@@ -63,7 +63,8 @@ public class BankClientTests
         using var httpClient = CreateHttpClient((_, _) => Task.FromResult(
             new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") }));
 
-        await Assert.ThrowsAsync<JsonException>(() => AuthorizeAsync(new BankClient(httpClient, _logger)));
+        var error = await Assert.ThrowsAsync<BankAuthorizationException>(() => AuthorizeAsync(new BankClient(httpClient, _logger)));
+        Assert.Equal(BankFailure.InvalidResponse, error.Reason);
     }
 
     [Fact]
@@ -72,11 +73,42 @@ public class BankClientTests
         using var httpClient = CreateHttpClient((_, _) => Task.FromResult(
             new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"authorized\":") }));
 
-        await Assert.ThrowsAnyAsync<JsonException>(() => AuthorizeAsync(new BankClient(httpClient, _logger)));
+        var error = await Assert.ThrowsAsync<BankAuthorizationException>(() => AuthorizeAsync(new BankClient(httpClient, _logger)));
+        Assert.Equal(BankFailure.InvalidResponse, error.Reason);
+    }
+
+    [Fact]
+    public async Task ClassifiesAConnectionFailureAsUnavailable()
+    {
+        using var client = CreateHttpClient((_, _) => throw new HttpRequestException());
+        var error = await Assert.ThrowsAsync<BankAuthorizationException>(() => AuthorizeAsync(new BankClient(client, _logger)));
+        Assert.Equal(BankFailure.Unavailable, error.Reason);
+    }
+
+    [Fact]
+    public async Task ClassifiesABankTimeout()
+    {
+        using var client = CreateHttpClient((_, _) => throw new TaskCanceledException());
+        var error = await Assert.ThrowsAsync<BankAuthorizationException>(() => AuthorizeAsync(new BankClient(client, _logger)));
+        Assert.Equal(BankFailure.Timeout, error.Reason);
+    }
+
+    [Fact]
+    public async Task PropagatesCallerCancellation()
+    {
+        using var source = new CancellationTokenSource();
+        using var client = CreateHttpClient((_, token) =>
+        {
+            source.Cancel();
+            token.ThrowIfCancellationRequested();
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+        });
+        var bank = new BankClient(client, _logger);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => bank.AuthorizeAsync(TestPayments.Create(), source.Token));
     }
 
     private static Task<bool> AuthorizeAsync(BankClient bankClient) =>
-        bankClient.AuthorizeAsync("2222405343240123", 4, 2030, "GBP", 1050, "012", CancellationToken.None);
+        bankClient.AuthorizeAsync(TestPayments.Create(), CancellationToken.None);
 
 
     /// <summary>

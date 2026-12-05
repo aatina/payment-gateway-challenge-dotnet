@@ -1,29 +1,43 @@
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+
+using PaymentGateway.Api.Models;
 
 namespace PaymentGateway.Api.Services;
 
 public sealed class BankClient(HttpClient httpClient, ILogger<BankClient> logger) : IBankClient
 {
-    public async Task<bool> AuthorizeAsync(
-        string cardNumber,
-        int expiryMonth,
-        int expiryYear,
-        string currency,
-        int amount,
-        string cvv,
-        CancellationToken cancellationToken)
+    public async Task<bool> AuthorizeAsync(ValidatedPayment payment, CancellationToken cancellationToken)
     {
-        var expiryDate = string.Create(CultureInfo.InvariantCulture, $"{expiryMonth:D2}/{expiryYear:D4}");
-        var bankRequest = new BankPaymentRequest(cardNumber, expiryDate, currency, amount, cvv);
+        var expiryDate = string.Create(CultureInfo.InvariantCulture, $"{payment.ExpiryMonth:D2}/{payment.ExpiryYear:D4}");
+        var bankRequest = new BankPaymentRequest(payment.CardNumber, expiryDate, payment.Currency, payment.Amount, payment.Cvv);
 
-        using var response = await httpClient.PostAsJsonAsync("payments", bankRequest, cancellationToken);
-        logger.LogDebug("Bank returned HTTP {UpstreamStatus}", (int)response.StatusCode);
-        response.EnsureSuccessStatusCode();
+        try
+        {
+            using var response = await httpClient.PostAsJsonAsync("payments", bankRequest, cancellationToken);
+            logger.LogDebug("Bank returned HTTP {UpstreamStatus}", (int)response.StatusCode);
+            response.EnsureSuccessStatusCode();
 
-        var outcome = await response.Content.ReadFromJsonAsync<BankAuthorizationResponse>(cancellationToken);
-        return outcome?.Authorized ?? throw new JsonException("Bank response did not include an authorization outcome.");
+            var outcome = await response.Content.ReadFromJsonAsync<BankAuthorizationResponse>(cancellationToken);
+            return outcome?.Authorized ?? throw new JsonException("Bank response did not include an authorization outcome.");
+        }
+        catch (HttpRequestException exception)
+        {
+            var reason = exception.StatusCode is null or HttpStatusCode.ServiceUnavailable
+                ? BankFailure.Unavailable
+                : BankFailure.UnsuccessfulResponse;
+            throw new BankAuthorizationException(reason, exception);
+        }
+        catch (JsonException exception)
+        {
+            throw new BankAuthorizationException(BankFailure.InvalidResponse, exception);
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new BankAuthorizationException(BankFailure.Timeout, exception);
+        }
     }
 
     private sealed record BankPaymentRequest(

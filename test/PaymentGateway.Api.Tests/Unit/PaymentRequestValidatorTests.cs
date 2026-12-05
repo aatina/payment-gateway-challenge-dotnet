@@ -22,7 +22,7 @@ public class PaymentRequestValidatorTests
         request.CardNumber = "222240534324";
         request.Cvv = "01234";
 
-        validator.Validate(request);
+        validator.Parse(request, out _);
 
         var log = Assert.Single(logger.Collector.GetSnapshot());
         Assert.Equal(LogLevel.Debug, log.Level);
@@ -34,8 +34,9 @@ public class PaymentRequestValidatorTests
     {
         var request = CreateValidRequest();
 
-        var errors = _validator.Validate(request);
+        var payment = _validator.Parse(request, out var errors);
 
+        Assert.NotNull(payment);
         Assert.Empty(errors);
     }
 
@@ -44,8 +45,9 @@ public class PaymentRequestValidatorTests
     {
         var request = new PostPaymentRequest();
 
-        var errors = _validator.Validate(request);
+        var payment = _validator.Parse(request, out var errors);
 
+        Assert.Null(payment);
         Assert.Equal(
             new[]
             {
@@ -67,7 +69,7 @@ public class PaymentRequestValidatorTests
         var request = CreateValidRequest();
         request.CardNumber = value;
 
-        var errors = _validator.Validate(request);
+        _validator.Parse(request, out var errors);
 
         Assert.Empty(errors);
     }
@@ -85,7 +87,7 @@ public class PaymentRequestValidatorTests
         var request = CreateValidRequest();
         request.CardNumber = value;
 
-        var errors = _validator.Validate(request);
+        _validator.Parse(request, out var errors);
 
         Assert.Equal(nameof(request.CardNumber), Assert.Single(errors).Key);
     }
@@ -99,7 +101,7 @@ public class PaymentRequestValidatorTests
         var request = CreateValidRequest();
         request.ExpiryMonth = value;
 
-        var errors = _validator.Validate(request);
+        _validator.Parse(request, out var errors);
 
         Assert.Equal(nameof(request.ExpiryMonth), Assert.Single(errors).Key);
     }
@@ -113,7 +115,7 @@ public class PaymentRequestValidatorTests
         var request = CreateValidRequest();
         request.ExpiryYear = value;
 
-        var errors = _validator.Validate(request);
+        _validator.Parse(request, out var errors);
 
         Assert.Equal(nameof(request.ExpiryYear), Assert.Single(errors).Key);
     }
@@ -127,7 +129,7 @@ public class PaymentRequestValidatorTests
         request.ExpiryMonth = month;
         request.ExpiryYear = year;
 
-        var errors = _validator.Validate(request);
+        _validator.Parse(request, out var errors);
 
         Assert.Equal(nameof(request.ExpiryYear), Assert.Single(errors).Key);
     }
@@ -141,7 +143,7 @@ public class PaymentRequestValidatorTests
         request.ExpiryMonth = month;
         request.ExpiryYear = year;
 
-        var errors = _validator.Validate(request);
+        _validator.Parse(request, out var errors);
 
         Assert.Empty(errors);
     }
@@ -160,7 +162,7 @@ public class PaymentRequestValidatorTests
         request.ExpiryMonth = expiryMonth;
         request.ExpiryYear = expiryYear;
 
-        var errors = validator.Validate(request);
+        validator.Parse(request, out var errors);
 
         Assert.Equal(
             expectedValid ? Array.Empty<string>() : new[] { nameof(request.ExpiryYear) },
@@ -176,7 +178,7 @@ public class PaymentRequestValidatorTests
         var request = CreateValidRequest();
         request.Currency = value;
 
-        var errors = _validator.Validate(request);
+        _validator.Parse(request, out var errors);
 
         Assert.Empty(errors);
     }
@@ -194,7 +196,7 @@ public class PaymentRequestValidatorTests
         var request = CreateValidRequest();
         request.Currency = value;
 
-        var errors = _validator.Validate(request);
+        _validator.Parse(request, out var errors);
 
         Assert.Equal(nameof(request.Currency), Assert.Single(errors).Key);
     }
@@ -205,7 +207,7 @@ public class PaymentRequestValidatorTests
         var request = CreateValidRequest();
         request.Amount = null;
 
-        var errors = _validator.Validate(request);
+        _validator.Parse(request, out var errors);
 
         Assert.Equal(nameof(request.Amount), Assert.Single(errors).Key);
     }
@@ -218,7 +220,7 @@ public class PaymentRequestValidatorTests
         var request = CreateValidRequest();
         request.Amount = value;
 
-        var errors = _validator.Validate(request);
+        _validator.Parse(request, out var errors);
 
         Assert.Empty(errors);
     }
@@ -231,7 +233,7 @@ public class PaymentRequestValidatorTests
         var request = CreateValidRequest();
         request.Cvv = value;
 
-        var errors = _validator.Validate(request);
+        _validator.Parse(request, out var errors);
 
         Assert.Empty(errors);
     }
@@ -249,7 +251,7 @@ public class PaymentRequestValidatorTests
         var request = CreateValidRequest();
         request.Cvv = value;
 
-        var errors = _validator.Validate(request);
+        _validator.Parse(request, out var errors);
 
         Assert.Equal(nameof(request.Cvv), Assert.Single(errors).Key);
     }
