@@ -12,7 +12,7 @@ builder.Services.AddSwaggerGen();
 builder.Services.AddSingleton<PaymentsRepository>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<PaymentRequestValidator>();
-builder.Services.AddHttpClient<BankClient>(client =>
+builder.Services.AddHttpClient<IBankClient, BankClient>(client =>
 {
     var baseUrl = builder.Configuration["BankClient:BaseUrl"]
         ?? throw new InvalidOperationException("BankClient:BaseUrl is required.");

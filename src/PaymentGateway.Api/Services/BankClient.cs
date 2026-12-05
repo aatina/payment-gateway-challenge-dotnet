@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 
 namespace PaymentGateway.Api.Services;
 
-public sealed class BankClient(HttpClient httpClient)
+public sealed class BankClient(HttpClient httpClient) : IBankClient
 {
     public async Task<bool> AuthorizeAsync(
         string cardNumber,
