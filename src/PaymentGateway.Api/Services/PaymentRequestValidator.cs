@@ -2,7 +2,7 @@ using PaymentGateway.Api.Models.Requests;
 
 namespace PaymentGateway.Api.Services;
 
-public class PaymentRequestValidator(TimeProvider timeProvider)
+public class PaymentRequestValidator(TimeProvider timeProvider, ILogger<PaymentRequestValidator> logger)
 {
     private static readonly HashSet<string> SupportedCurrencies = new(StringComparer.Ordinal)
     {
@@ -26,6 +26,9 @@ public class PaymentRequestValidator(TimeProvider timeProvider)
 
         if (!HasDigits(request.Cvv, 3, 4))
             errors[nameof(request.Cvv)] = "CVV must contain 3 or 4 digits.";
+
+        if (errors.Count > 0 && logger.IsEnabled(LogLevel.Debug))
+            logger.LogDebug("Payment validation failed for fields {InvalidFields}", string.Join(", ", errors.Keys));
 
         return errors;
     }

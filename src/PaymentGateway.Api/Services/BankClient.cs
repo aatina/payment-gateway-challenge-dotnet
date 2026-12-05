@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 
 namespace PaymentGateway.Api.Services;
 
-public sealed class BankClient(HttpClient httpClient) : IBankClient
+public sealed class BankClient(HttpClient httpClient, ILogger<BankClient> logger) : IBankClient
 {
     public async Task<bool> AuthorizeAsync(
         string cardNumber,
@@ -19,6 +19,7 @@ public sealed class BankClient(HttpClient httpClient) : IBankClient
         var bankRequest = new BankPaymentRequest(cardNumber, expiryDate, currency, amount, cvv);
 
         using var response = await httpClient.PostAsJsonAsync("payments", bankRequest, cancellationToken);
+        logger.LogDebug("Bank returned HTTP {UpstreamStatus}", (int)response.StatusCode);
         response.EnsureSuccessStatusCode();
 
         var outcome = await response.Content.ReadFromJsonAsync<BankAuthorizationResponse>(cancellationToken);

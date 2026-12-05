@@ -1,12 +1,33 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using PaymentGateway.Api.Models.Requests;
 using PaymentGateway.Api.Services;
+using PaymentGateway.Api.Tests.Unit.Helpers;
 
 namespace PaymentGateway.Api.Tests.Unit;
 
 public class PaymentRequestValidatorTests
 {
     private readonly PaymentRequestValidator _validator = new(
-        new FixedTimeProvider(new DateTimeOffset(2030, 6, 15, 0, 0, 0, TimeSpan.Zero)));
+        new FixedTimeProvider(new DateTimeOffset(2030, 6, 15, 0, 0, 0, TimeSpan.Zero)),
+        NullLogger<PaymentRequestValidator>.Instance);
+
+    [Fact]
+    public void LogsInvalidFieldNamesWithoutTheirValues()
+    {
+        var logger = new RecordingLogger<PaymentRequestValidator>();
+        var validator = new PaymentRequestValidator(
+            new FixedTimeProvider(new DateTimeOffset(2030, 6, 15, 0, 0, 0, TimeSpan.Zero)), logger);
+        var request = CreateValidRequest();
+        request.CardNumber = "222240534324";
+        request.Cvv = "01234";
+
+        validator.Validate(request);
+
+        Assert.Equal(
+            (LogLevel.Debug, "Payment validation failed for fields CardNumber, Cvv"),
+            Assert.Single(logger.Entries));
+    }
 
     [Fact]
     public void ReturnsNoErrorsForAValidPaymentRequest()
@@ -133,7 +154,8 @@ public class PaymentRequestValidatorTests
         int currentMonth, int currentYear, int expiryMonth, int expiryYear, bool expectedValid)
     {
         var validator = new PaymentRequestValidator(
-            new FixedTimeProvider(new DateTimeOffset(currentYear, currentMonth, 1, 0, 0, 0, TimeSpan.Zero)));
+            new FixedTimeProvider(new DateTimeOffset(currentYear, currentMonth, 1, 0, 0, 0, TimeSpan.Zero)),
+            NullLogger<PaymentRequestValidator>.Instance);
         var request = CreateValidRequest();
         request.ExpiryMonth = expiryMonth;
         request.ExpiryYear = expiryYear;

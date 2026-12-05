@@ -1,11 +1,15 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using PaymentGateway.Api.Services;
+using PaymentGateway.Api.Tests.Unit.Helpers;
 
 namespace PaymentGateway.Api.Tests.Unit;
 
 public class BankClientTests
 {
+    private readonly RecordingLogger<BankClient> _logger = new();
+
     [Theory]
     [InlineData("{\"authorized\":true,\"authorization_code\":\"example\"}", true)]
     [InlineData("{\"authorized\":false,\"authorization_code\":\"\"}", false)]
@@ -29,9 +33,10 @@ public class BankClientTests
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(responseBody) };
         });
 
-        var authorized = await AuthorizeAsync(new BankClient(httpClient));
+        var authorized = await AuthorizeAsync(new BankClient(httpClient, _logger));
 
         Assert.Equal(expected, authorized);
+        Assert.Equal((LogLevel.Debug, "Bank returned HTTP 200"), Assert.Single(_logger.Entries));
     }
 
     [Theory]
@@ -42,9 +47,10 @@ public class BankClientTests
         using var httpClient = CreateHttpClient((_, _) =>
             Task.FromResult(new HttpResponseMessage(bankStatus)));
 
-        var error = await Assert.ThrowsAsync<HttpRequestException>(() => AuthorizeAsync(new BankClient(httpClient)));
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => AuthorizeAsync(new BankClient(httpClient, _logger)));
 
         Assert.Equal(bankStatus, error.StatusCode);
+        Assert.Equal((LogLevel.Debug, $"Bank returned HTTP {(int)bankStatus}"), Assert.Single(_logger.Entries));
     }
 
     [Fact]
@@ -53,7 +59,7 @@ public class BankClientTests
         using var httpClient = CreateHttpClient((_, _) => Task.FromResult(
             new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") }));
 
-        await Assert.ThrowsAsync<JsonException>(() => AuthorizeAsync(new BankClient(httpClient)));
+        await Assert.ThrowsAsync<JsonException>(() => AuthorizeAsync(new BankClient(httpClient, _logger)));
     }
 
     [Fact]
@@ -62,7 +68,7 @@ public class BankClientTests
         using var httpClient = CreateHttpClient((_, _) => Task.FromResult(
             new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"authorized\":") }));
 
-        await Assert.ThrowsAnyAsync<JsonException>(() => AuthorizeAsync(new BankClient(httpClient)));
+        await Assert.ThrowsAnyAsync<JsonException>(() => AuthorizeAsync(new BankClient(httpClient, _logger)));
     }
 
     private static Task<bool> AuthorizeAsync(BankClient bankClient) =>

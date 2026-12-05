@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using PaymentGateway.Api.Models;
@@ -14,8 +15,11 @@ namespace PaymentGateway.Api.Controllers;
 public class PaymentsController(
     PaymentsRepository paymentsRepository,
     PaymentRequestValidator paymentRequestValidator,
-    IBankClient bankClient) : Controller
+    IBankClient bankClient,
+    ILogger<PaymentsController> logger) : Controller
 {
+    private string TraceId => Activity.Current?.Id ?? HttpContext.TraceIdentifier;
+
     [HttpPost]
     public async Task<ActionResult<PostPaymentResponse>> PostPayment(
         [FromBody] PostPaymentRequest request, CancellationToken cancellationToken)
@@ -23,6 +27,9 @@ public class PaymentsController(
         var errors = paymentRequestValidator.Validate(request);
         if (errors.Count > 0)
         {
+            logger.LogInformation(
+                "Payment rejected by validation. TraceId={TraceId} ErrorCount={ErrorCount}", TraceId, errors.Count);
+
             foreach (var (field, message) in errors)
                 ModelState.AddModelError(field, message);
 
@@ -36,13 +43,19 @@ public class PaymentsController(
         var amount = request.Amount!.Value;
 
         bool authorized;
+        var bankCallStart = Stopwatch.GetTimestamp();
+        double bankDurationMs;
         try
         {
             authorized = await bankClient.AuthorizeAsync(
                 cardNumber, expiryMonth, expiryYear, currency, amount, request.Cvv!, cancellationToken);
+            bankDurationMs = Stopwatch.GetElapsedTime(bankCallStart).TotalMilliseconds;
         }
         catch (HttpRequestException exception)
         {
+            logger.LogWarning(
+                "Bank authorization request failed. TraceId={TraceId} UpstreamStatus={UpstreamStatus} BankDurationMs={BankDurationMs}",
+                TraceId, (int?)exception.StatusCode, Stopwatch.GetElapsedTime(bankCallStart).TotalMilliseconds);
             var status = exception.StatusCode is null or HttpStatusCode.ServiceUnavailable
                 ? StatusCodes.Status503ServiceUnavailable
                 : StatusCodes.Status502BadGateway;
@@ -50,10 +63,16 @@ public class PaymentsController(
         }
         catch (JsonException)
         {
+            logger.LogWarning(
+                "Bank returned an invalid authorization response. TraceId={TraceId} BankDurationMs={BankDurationMs}",
+                TraceId, Stopwatch.GetElapsedTime(bankCallStart).TotalMilliseconds);
             return Problem(statusCode: StatusCodes.Status502BadGateway, title: "Invalid bank response.");
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            logger.LogWarning(
+                "Bank authorization timed out. TraceId={TraceId} BankDurationMs={BankDurationMs}",
+                TraceId, Stopwatch.GetElapsedTime(bankCallStart).TotalMilliseconds);
             return Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Bank authorization timed out.");
         }
 
@@ -69,6 +88,9 @@ public class PaymentsController(
         };
 
         paymentsRepository.Add(payment);
+        logger.LogInformation(
+            "Payment processed. TraceId={TraceId} PaymentId={PaymentId} Outcome={Outcome} BankDurationMs={BankDurationMs}",
+            TraceId, payment.Id, payment.Status, bankDurationMs);
         return Ok(payment);
     }
 
@@ -77,6 +99,12 @@ public class PaymentsController(
     {
         var payment = paymentsRepository.Get(id);
 
-        return payment is null ? NotFound() : Ok(payment);
+        if (payment is null)
+        {
+            logger.LogDebug("Payment not found. TraceId={TraceId} PaymentId={PaymentId}", TraceId, id);
+            return NotFound();
+        }
+
+        return Ok(payment);
     }
 }
