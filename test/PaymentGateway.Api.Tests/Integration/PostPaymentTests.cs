@@ -121,8 +121,8 @@ public class PostPaymentTests
     private sealed class RecordingRepository : IPaymentsRepository
     {
         public int AddCount { get; private set; }
-        public void Add(PostPaymentResponse payment) => AddCount++;
-        public PostPaymentResponse? Get(Guid id) => throw new NotSupportedException();
+        public void Add(PaymentResponse payment) => AddCount++;
+        public PaymentResponse? Get(Guid id) => throw new NotSupportedException();
     }
 
     private static PostPaymentRequest CreateValidPaymentRequest()

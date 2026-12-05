@@ -4,6 +4,6 @@ namespace PaymentGateway.Api.Services;
 
 public interface IPaymentsRepository
 {
-    void Add(PostPaymentResponse payment);
-    PostPaymentResponse? Get(Guid id);
+    void Add(PaymentResponse payment);
+    PaymentResponse? Get(Guid id);
 }

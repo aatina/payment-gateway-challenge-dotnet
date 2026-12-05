@@ -6,14 +6,14 @@ namespace PaymentGateway.Api.Services;
 
 public class PaymentsRepository : IPaymentsRepository
 {
-    private readonly ConcurrentDictionary<Guid, PostPaymentResponse> _payments = new();
+    private readonly ConcurrentDictionary<Guid, PaymentResponse> _payments = new();
 
-    public void Add(PostPaymentResponse payment)
+    public void Add(PaymentResponse payment)
     {
         _payments.TryAdd(payment.Id, payment);
     }
 
-    public PostPaymentResponse? Get(Guid id)
+    public PaymentResponse? Get(Guid id)
     {
         return _payments.GetValueOrDefault(id);
     }

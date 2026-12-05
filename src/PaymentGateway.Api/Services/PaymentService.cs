@@ -7,7 +7,7 @@ namespace PaymentGateway.Api.Services;
 public sealed class PaymentService(IBankClient bankClient, IPaymentsRepository repository, ILogger<PaymentService> logger)
     : IPaymentService
 {
-    public async Task<PostPaymentResponse> ProcessAsync(ValidatedPayment payment, CancellationToken cancellationToken)
+    public async Task<PaymentResponse> ProcessAsync(ValidatedPayment payment, CancellationToken cancellationToken)
     {
         var start = Stopwatch.GetTimestamp();
         bool authorized;
@@ -24,7 +24,7 @@ public sealed class PaymentService(IBankClient bankClient, IPaymentsRepository r
         }
 
         var bankDurationMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-        var processed = new PostPaymentResponse
+        var processed = new PaymentResponse
         {
             Id = Guid.NewGuid(),
             Status = authorized ? PaymentStatus.Authorized : PaymentStatus.Declined,
@@ -42,5 +42,5 @@ public sealed class PaymentService(IBankClient bankClient, IPaymentsRepository r
         return processed;
     }
 
-    public PostPaymentResponse? Get(Guid id) => repository.Get(id);
+    public PaymentResponse? Get(Guid id) => repository.Get(id);
 }

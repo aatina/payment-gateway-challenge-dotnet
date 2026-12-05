@@ -17,7 +17,7 @@ public class PaymentsController(
     private string TraceId => Activity.Current?.Id ?? HttpContext.TraceIdentifier;
 
     [HttpPost]
-    public async Task<ActionResult<PostPaymentResponse>> PostPayment(
+    public async Task<ActionResult<PaymentResponse>> PostPayment(
         [FromBody] PostPaymentRequest request, CancellationToken cancellationToken)
     {
         var payment = paymentRequestValidator.Parse(request, out var errors);
@@ -50,7 +50,7 @@ public class PaymentsController(
     }
 
     [HttpGet("{id:guid}")]
-    public ActionResult<PostPaymentResponse> GetPayment(Guid id)
+    public ActionResult<PaymentResponse> GetPayment(Guid id)
     {
         var payment = paymentService.Get(id);
 
