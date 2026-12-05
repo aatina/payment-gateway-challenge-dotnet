@@ -1,8 +1,8 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using PaymentGateway.Api.Models.Requests;
 using PaymentGateway.Api.Services;
-using PaymentGateway.Api.Tests.Unit.Helpers;
 
 namespace PaymentGateway.Api.Tests.Unit;
 
@@ -15,7 +15,7 @@ public class PaymentRequestValidatorTests
     [Fact]
     public void LogsInvalidFieldNamesWithoutTheirValues()
     {
-        var logger = new RecordingLogger<PaymentRequestValidator>();
+        var logger = new FakeLogger<PaymentRequestValidator>();
         var validator = new PaymentRequestValidator(
             new FixedTimeProvider(new DateTimeOffset(2030, 6, 15, 0, 0, 0, TimeSpan.Zero)), logger);
         var request = CreateValidRequest();
@@ -24,9 +24,9 @@ public class PaymentRequestValidatorTests
 
         validator.Validate(request);
 
-        Assert.Equal(
-            (LogLevel.Debug, "Payment validation failed for fields CardNumber, Cvv"),
-            Assert.Single(logger.Entries));
+        var log = Assert.Single(logger.Collector.GetSnapshot());
+        Assert.Equal(LogLevel.Debug, log.Level);
+        Assert.Equal("Payment validation failed for fields CardNumber, Cvv", log.Message);
     }
 
     [Fact]

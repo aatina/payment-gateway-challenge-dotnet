@@ -1,14 +1,14 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using PaymentGateway.Api.Services;
-using PaymentGateway.Api.Tests.Unit.Helpers;
 
 namespace PaymentGateway.Api.Tests.Unit;
 
 public class BankClientTests
 {
-    private readonly RecordingLogger<BankClient> _logger = new();
+    private readonly FakeLogger<BankClient> _logger = new();
 
     [Theory]
     [InlineData("{\"authorized\":true,\"authorization_code\":\"example\"}", true)]
@@ -36,7 +36,9 @@ public class BankClientTests
         var authorized = await AuthorizeAsync(new BankClient(httpClient, _logger));
 
         Assert.Equal(expected, authorized);
-        Assert.Equal((LogLevel.Debug, "Bank returned HTTP 200"), Assert.Single(_logger.Entries));
+        var log = Assert.Single(_logger.Collector.GetSnapshot());
+        Assert.Equal(LogLevel.Debug, log.Level);
+        Assert.Equal("Bank returned HTTP 200", log.Message);
     }
 
     [Theory]
@@ -50,7 +52,9 @@ public class BankClientTests
         var error = await Assert.ThrowsAsync<HttpRequestException>(() => AuthorizeAsync(new BankClient(httpClient, _logger)));
 
         Assert.Equal(bankStatus, error.StatusCode);
-        Assert.Equal((LogLevel.Debug, $"Bank returned HTTP {(int)bankStatus}"), Assert.Single(_logger.Entries));
+        var log = Assert.Single(_logger.Collector.GetSnapshot());
+        Assert.Equal(LogLevel.Debug, log.Level);
+        Assert.Equal($"Bank returned HTTP {(int)bankStatus}", log.Message);
     }
 
     [Fact]
