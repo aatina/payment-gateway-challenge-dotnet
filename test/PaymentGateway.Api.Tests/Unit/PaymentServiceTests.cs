@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
 using PaymentGateway.Api.Models;
+using PaymentGateway.Api.Models.Responses;
 using PaymentGateway.Api.Services;
 
 namespace PaymentGateway.Api.Tests.Unit;
@@ -32,12 +33,13 @@ public class PaymentServiceTests
     }
 
     [Fact]
-    public async Task LogsTheBankExceptionAndFailureReason()
+    public async Task LogsTheBankExceptionWithoutSavingThePayment()
     {
-        var failure = new BankAuthorizationException(BankFailure.Timeout, new TimeoutException());
+        var failure = new BankAuthorizationException(new TimeoutException());
         var bank = new StubBankClient((_, _) => throw failure);
         var logger = new FakeLogger<PaymentService>();
-        var service = new PaymentService(bank, new PaymentsRepository(), logger);
+        var repository = new RecordingRepository();
+        var service = new PaymentService(bank, repository, logger);
 
         await Assert.ThrowsAsync<BankAuthorizationException>(() =>
             service.ProcessAsync(TestPayments.Create(), CancellationToken.None));
@@ -45,7 +47,15 @@ public class PaymentServiceTests
         var log = Assert.Single(logger.Collector.GetSnapshot());
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Same(failure, log.Exception);
-        Assert.Equal("Timeout", log.GetStructuredStateValue("Reason"));
+        Assert.Equal(0, repository.AddCount);
+    }
+
+    // review: not sure, feels like skirting the line between integration and unit test.
+    private sealed class RecordingRepository : IPaymentsRepository
+    {
+        public int AddCount { get; private set; }
+        public void Add(PaymentResponse payment) => AddCount++;
+        public PaymentResponse? Get(Guid id) => throw new NotSupportedException();
     }
 
     private sealed class StubBankClient(Func<ValidatedPayment, CancellationToken, Task<bool>> authorize) : IBankClient

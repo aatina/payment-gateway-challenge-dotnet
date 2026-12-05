@@ -7,8 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 using PaymentGateway.Api.Controllers;
 using PaymentGateway.Api.Models.Requests;
-using PaymentGateway.Api.Models.Responses;
-using PaymentGateway.Api.Services;
 using PaymentGateway.Api.Tests.Integration.Helpers;
 
 namespace PaymentGateway.Api.Tests.Integration;
@@ -60,14 +58,14 @@ public class PaymentTests
     [Theory]
     [InlineData(HttpStatusCode.ServiceUnavailable)]
     [InlineData(HttpStatusCode.BadRequest)]
-    public async Task ReturnsBadGatewayWithoutSavingWhenBankAuthorizationFails(HttpStatusCode bankStatus)
+    public async Task ReturnsBadGatewayWhenBankAuthorizationFails(HttpStatusCode bankStatus)
     {
         using var bank = new StubBankHandler(bankStatus);
         await AssertBankFailureResponseAsync(bank);
     }
 
     [Fact]
-    public async Task ReturnsBadGatewayWithoutSavingWhenBankJsonIsMalformed()
+    public async Task ReturnsBadGatewayWhenBankJsonIsMalformed()
     {
         using var bank = new StubBankHandler(() => new HttpResponseMessage(HttpStatusCode.OK)
         {
@@ -77,7 +75,7 @@ public class PaymentTests
     }
 
     [Fact]
-    public async Task ReturnsBadGatewayWithoutSavingWhenTheBankTimesOut()
+    public async Task ReturnsBadGatewayWhenTheBankTimesOut()
     {
         using var bank = new StubBankHandler(() => throw new TaskCanceledException("Bank request timed out."));
         await AssertBankFailureResponseAsync(bank);
@@ -86,8 +84,7 @@ public class PaymentTests
     private static async Task AssertBankFailureResponseAsync(StubBankHandler bank)
     {
         using var factory = new WebApplicationFactory<PaymentsController>();
-        var repository = new RecordingRepository();
-        using var app = WithBankStub(factory, bank, repository);
+        using var app = WithBankStub(factory, bank);
         using var client = app.CreateClient();
 
         using var response = await client.PostAsJsonAsync("/api/payments", CreateValidPaymentRequest());
@@ -99,7 +96,6 @@ public class PaymentTests
         Assert.Equal("The payment could not be processed by the bank.", problem.Title);
         Assert.Null(problem.Detail);
         Assert.Equal((HttpMethod.Post, "/payments"), Assert.Single(bank.Requests));
-        Assert.Equal(0, repository.AddCount);
     }
 
     [Fact]
@@ -107,8 +103,7 @@ public class PaymentTests
     {
         using var bank = new StubBankHandler(HttpStatusCode.OK, authorized: true);
         using var factory = new WebApplicationFactory<PaymentsController>();
-        var repository = new RecordingRepository();
-        using var app = WithBankStub(factory, bank, repository);
+        using var app = WithBankStub(factory, bank);
         using var client = app.CreateClient();
         var request = CreateValidPaymentRequest();
         request.CardNumber = "123"; // Too short
@@ -127,7 +122,6 @@ public class PaymentTests
             new[] { nameof(request.Amount), nameof(request.CardNumber) },
             errors.Keys.OrderBy(key => key, StringComparer.Ordinal));
         Assert.Empty(bank.Requests);
-        Assert.Equal(0, repository.AddCount);
     }
 
     private static async Task AssertGetResponseMatchesAsync(
@@ -148,23 +142,10 @@ public class PaymentTests
     }
 
     private static WebApplicationFactory<PaymentsController> WithBankStub(
-        WebApplicationFactory<PaymentsController> factory, StubBankHandler bank, IPaymentsRepository? repository = null)
+        WebApplicationFactory<PaymentsController> factory, StubBankHandler bank)
     {
         return factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-        {
-            services.ConfigureHttpClientDefaults(client => client.ConfigurePrimaryHttpMessageHandler(() => bank));
-            if (repository is not null)
-                services.AddSingleton(repository);
-        }));
-    }
-
-
-    // review: not sure, feels like skirting the line between integration and unit test.
-    private sealed class RecordingRepository : IPaymentsRepository
-    {
-        public int AddCount { get; private set; }
-        public void Add(PaymentResponse payment) => AddCount++;
-        public PaymentResponse? Get(Guid id) => throw new NotSupportedException();
+            services.ConfigureHttpClientDefaults(client => client.ConfigurePrimaryHttpMessageHandler(() => bank))));
     }
 
     private static PostPaymentRequest CreateValidPaymentRequest()

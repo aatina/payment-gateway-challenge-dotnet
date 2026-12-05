@@ -18,8 +18,8 @@ public sealed class PaymentService(IBankClient bankClient, IPaymentsRepository r
         catch (BankAuthorizationException exception)
         {
             logger.LogWarning(exception,
-                "Bank authorization failed. TraceId={TraceId} Reason={Reason} BankDurationMs={BankDurationMs}",
-                Activity.Current?.Id, exception.Reason, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+                "Bank authorization failed. BankDurationMs={BankDurationMs}",
+                Stopwatch.GetElapsedTime(start).TotalMilliseconds);
             throw;
         }
 
@@ -37,8 +37,8 @@ public sealed class PaymentService(IBankClient bankClient, IPaymentsRepository r
 
         repository.Add(processed);
         logger.LogInformation(
-            "Payment processed. TraceId={TraceId} PaymentId={PaymentId} Outcome={Outcome} BankDurationMs={BankDurationMs}",
-            Activity.Current?.Id, processed.Id, processed.Status, bankDurationMs);
+            "Payment processed. PaymentId={PaymentId} Outcome={Outcome} BankDurationMs={BankDurationMs}",
+            processed.Id, processed.Status, bankDurationMs);
         return processed;
     }
 

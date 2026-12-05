@@ -42,16 +42,16 @@ public class BankClientTests
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.BadRequest, BankFailure.UnsuccessfulResponse)]
-    [InlineData(HttpStatusCode.ServiceUnavailable, BankFailure.Unavailable)]
-    public async Task ClassifiesUnsuccessfulBankResponses(HttpStatusCode bankStatus, BankFailure expected)
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task PreservesTheUnsuccessfulBankStatus(HttpStatusCode bankStatus)
     {
         using var httpClient = CreateHttpClient((_, _) =>
             Task.FromResult(new HttpResponseMessage(bankStatus)));
 
         var error = await Assert.ThrowsAsync<BankAuthorizationException>(() => AuthorizeAsync(new BankClient(httpClient, _logger)));
 
-        Assert.Equal(expected, error.Reason);
+        Assert.Equal(bankStatus, Assert.IsType<HttpRequestException>(error.InnerException).StatusCode);
         var log = Assert.Single(_logger.Collector.GetSnapshot());
         Assert.Equal(LogLevel.Debug, log.Level);
         Assert.Equal($"Bank returned HTTP {(int)bankStatus}", log.Message);
@@ -64,7 +64,7 @@ public class BankClientTests
             new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") }));
 
         var error = await Assert.ThrowsAsync<BankAuthorizationException>(() => AuthorizeAsync(new BankClient(httpClient, _logger)));
-        Assert.Equal(BankFailure.InvalidResponse, error.Reason);
+        Assert.IsAssignableFrom<JsonException>(error.InnerException);
     }
 
     [Fact]
@@ -74,23 +74,23 @@ public class BankClientTests
             new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"authorized\":") }));
 
         var error = await Assert.ThrowsAsync<BankAuthorizationException>(() => AuthorizeAsync(new BankClient(httpClient, _logger)));
-        Assert.Equal(BankFailure.InvalidResponse, error.Reason);
+        Assert.IsAssignableFrom<JsonException>(error.InnerException);
     }
 
     [Fact]
-    public async Task ClassifiesAConnectionFailureAsUnavailable()
+    public async Task WrapsAConnectionFailure()
     {
         using var client = CreateHttpClient((_, _) => throw new HttpRequestException());
         var error = await Assert.ThrowsAsync<BankAuthorizationException>(() => AuthorizeAsync(new BankClient(client, _logger)));
-        Assert.Equal(BankFailure.Unavailable, error.Reason);
+        Assert.IsType<HttpRequestException>(error.InnerException);
     }
 
     [Fact]
-    public async Task ClassifiesABankTimeout()
+    public async Task WrapsABankTimeout()
     {
         using var client = CreateHttpClient((_, _) => throw new TaskCanceledException());
         var error = await Assert.ThrowsAsync<BankAuthorizationException>(() => AuthorizeAsync(new BankClient(client, _logger)));
-        Assert.Equal(BankFailure.Timeout, error.Reason);
+        Assert.IsAssignableFrom<OperationCanceledException>(error.InnerException);
     }
 
     [Fact]

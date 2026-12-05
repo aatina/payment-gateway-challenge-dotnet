@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -23,20 +22,10 @@ public sealed class BankClient(HttpClient httpClient, ILogger<BankClient> logger
             var outcome = await response.Content.ReadFromJsonAsync<BankAuthorizationResponse>(cancellationToken);
             return outcome?.Authorized ?? throw new JsonException("Bank response did not include an authorization outcome.");
         }
-        catch (HttpRequestException exception)
+        catch (Exception exception) when (exception is HttpRequestException or JsonException ||
+                                          (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            var reason = exception.StatusCode is null or HttpStatusCode.ServiceUnavailable
-                ? BankFailure.Unavailable
-                : BankFailure.UnsuccessfulResponse;
-            throw new BankAuthorizationException(reason, exception);
-        }
-        catch (JsonException exception)
-        {
-            throw new BankAuthorizationException(BankFailure.InvalidResponse, exception);
-        }
-        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw new BankAuthorizationException(BankFailure.Timeout, exception);
+            throw new BankAuthorizationException(exception);
         }
     }
 

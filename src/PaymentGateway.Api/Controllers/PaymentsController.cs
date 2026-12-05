@@ -1,6 +1,5 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 
-using System.Diagnostics;
 using PaymentGateway.Api.Models.Requests;
 using PaymentGateway.Api.Models.Responses;
 using PaymentGateway.Api.Services;
@@ -14,9 +13,6 @@ public class PaymentsController(
     IPaymentRequestValidator paymentRequestValidator,
     ILogger<PaymentsController> logger) : Controller
 {
-    // review: i dont like there being two values for this
-    private string TraceId => Activity.Current?.Id ?? HttpContext.TraceIdentifier;
-
     [HttpPost]
     public async Task<ActionResult<PaymentResponse>> PostPayment(
         [FromBody] PostPaymentRequest request, CancellationToken cancellationToken)
@@ -26,7 +22,7 @@ public class PaymentsController(
         {
             // Rejected
             logger.LogInformation(
-                "Payment rejected by validation. TraceId={TraceId} ErrorCount={ErrorCount}", TraceId, errors.Count);
+                "Payment rejected by validation. ErrorCount={ErrorCount}", errors.Count);
 
             foreach (var (field, message) in errors)
                 ModelState.AddModelError(field, message);
@@ -55,7 +51,7 @@ public class PaymentsController(
 
         if (payment is null)
         {
-            logger.LogDebug("Payment not found. TraceId={TraceId} PaymentId={PaymentId}", TraceId, id);
+            logger.LogDebug("Payment not found. PaymentId={PaymentId}", id);
             return NotFound();
         }
 
