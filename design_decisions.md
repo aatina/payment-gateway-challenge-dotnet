@@ -1,0 +1,34 @@
+- Payment flow
+	- POST validates → calls bank → saves authorized/declined payment → returns details. 
+	- GET looks up the ID and returns 404 if missing.
+- Code structure
+	- Considered having multiple classes for the validation, felt like overengineering. plus each property is its own type, and would end up being super generic with just one method defined in the `IValidator` interface.
+	- Repository is registered as a singleton - one instance at runtime. Concurrent dictionary for shared reads/writes. 
+	- Merged Get and Post response to one `PaymentsResponse`. Currently returns the same thing so no need for separation - can separate if we want to return different fields.
+	- Moved logic into separate `IPaymentsService` to handle orchestration of bank client and repository. Keep controller minimal - it only has validation service.
+	- Dependency injection and interfacing
+		- Was initially unsure about adding an interface for all services - they can still be injected as objects, and don't necessary need to be mocked for testing if they're small enough to instantiate. 
+- Error handling
+	- For input validation we can send more specific errors - pre-`bankClient`. 
+	- Need to be wary if we're checking anything against repository - should not share banking failure reason to client, but should log internally.
+- Model changes 
+	- Full card number in request for validation
+	- Change CVV to string to allow for numbers starting with zero - eg. 012.
+	- Response fields gets `[required]` annotation.
+    - Store and return only the last four card digits. Keep full card number and CVV out of logs.
+- Nullability vs `[required]` annotation for request
+	- decided to allow nullable fields in the request but would generally expect validation on frontend.
+	- better control on error formatting from server side, instead of early exit at the API boundary
+	- e.g. can return list of errors vs stopping at first fail case
+- Testing 
+	- Prioritise integration tests for the controller; unit tests cover services.
+	- Decided to interface all services to ease of mocking for tests. 
+- Observability
+	- Added logging (and tests for logs). with more time I would create a grafana dashboard for logging and alerting, and track product event metrics separately (eg mixpanel).
+- Hosting
+	- Dockerfile for payments service.
+	- With more time would add health checks. 
+- Misc/Future additions
+	- Vulnerable packages - might be worth upgrading - did not do for this.
+	- Status assumption - do we return the `rejected` status as part of the payment response? Rejected means that the validation step failed so nothing is persisted. Doesn't make sense to pass it in the response, removed it from the enum.
+	- Merchant auth (anyone can get any payment by id), idempotency, tls, secrets/config per env.
