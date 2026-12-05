@@ -1,9 +1,11 @@
 ﻿using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
 using PaymentGateway.Api.Controllers;
+using PaymentGateway.Api.Models.Requests;
 using PaymentGateway.Api.Models.Responses;
 using PaymentGateway.Api.Services;
 
@@ -11,6 +13,54 @@ namespace PaymentGateway.Api.Tests;
 
 public class PaymentsControllerTests
 {
+    [Fact]
+    public async Task ReturnsOkForAValidPaymentRequest()
+    {
+        using var factory = new WebApplicationFactory<PaymentsController>();
+        using var client = factory.CreateClient();
+        var request = CreateValidPaymentRequest();
+
+        var response = await client.PostAsJsonAsync("/api/payments", request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("{}", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task ReturnsValidationErrorsForAnInvalidPaymentRequest()
+    {
+        using var factory = new WebApplicationFactory<PaymentsController>();
+        using var client = factory.CreateClient();
+        var request = CreateValidPaymentRequest();
+        request.CardNumber = "123"; // Too short
+        request.Amount = null;
+
+        var response = await client.PostAsJsonAsync("/api/payments", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+        Assert.NotNull(problem);
+        var errors = problem!.Errors;
+        Assert.Equal(2, errors.Values.Sum(messages => messages.Length));
+        Assert.Equal(
+            new[] { nameof(request.Amount), nameof(request.CardNumber) },
+            errors.Keys.OrderBy(key => key, StringComparer.Ordinal));
+    }
+
+    private static PostPaymentRequest CreateValidPaymentRequest()
+    {
+        var expiry = DateTimeOffset.UtcNow.AddYears(1);
+        return new PostPaymentRequest
+        {
+            CardNumber = "2222405343248877",
+            ExpiryMonth = expiry.Month,
+            ExpiryYear = expiry.Year,
+            Currency = "GBP",
+            Amount = 1050,
+            Cvv = "012"
+        };
+    }
+
     private readonly Random _random = new();
     
     [Fact]
