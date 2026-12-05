@@ -13,12 +13,12 @@ using PaymentGateway.Api.Tests.Integration.Helpers;
 
 namespace PaymentGateway.Api.Tests.Integration;
 
-public class PostPaymentTests
+public class PaymentTests
 {
     [Theory]
     [InlineData(true, "Authorized")]
     [InlineData(false, "Declined")]
-    public async Task ReturnsAndStoresTheBankOutcome(bool authorized, string expectedStatus)
+    public async Task GetReturnsThePaymentCreatedByPost(bool authorized, string expectedStatus)
     {
         using var bank = new StubBankHandler(HttpStatusCode.OK, authorized);
         using var factory = new WebApplicationFactory<PaymentsController>();
@@ -41,9 +41,20 @@ public class PostPaymentTests
         Assert.Equal(request.Currency, payment.GetProperty("currency").GetString());
         Assert.Equal(request.Amount, payment.GetProperty("amount").GetInt32());
         Assert.Equal(7, payment.EnumerateObject().Count());
-        Assert.Equal(1, bank.CallCount);
+        Assert.Equal((HttpMethod.Post, "/payments"), Assert.Single(bank.Requests));
 
         await AssertGetResponseMatchesAsync(client, id, payment);
+    }
+
+    [Fact]
+    public async Task Returns404IfPaymentNotFound()
+    {
+        using var factory = new WebApplicationFactory<PaymentsController>();
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync($"/api/payments/{Guid.Empty}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Theory]
@@ -52,6 +63,28 @@ public class PostPaymentTests
     public async Task ReturnsBadGatewayWithoutSavingWhenBankAuthorizationFails(HttpStatusCode bankStatus)
     {
         using var bank = new StubBankHandler(bankStatus);
+        await AssertBankFailureResponseAsync(bank);
+    }
+
+    [Fact]
+    public async Task ReturnsBadGatewayWithoutSavingWhenBankJsonIsMalformed()
+    {
+        using var bank = new StubBankHandler(() => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{", System.Text.Encoding.UTF8, "application/json")
+        });
+        await AssertBankFailureResponseAsync(bank);
+    }
+
+    [Fact]
+    public async Task ReturnsBadGatewayWithoutSavingWhenTheBankTimesOut()
+    {
+        using var bank = new StubBankHandler(() => throw new TaskCanceledException("Bank request timed out."));
+        await AssertBankFailureResponseAsync(bank);
+    }
+
+    private static async Task AssertBankFailureResponseAsync(StubBankHandler bank)
+    {
         using var factory = new WebApplicationFactory<PaymentsController>();
         var repository = new RecordingRepository();
         using var app = WithBankStub(factory, bank, repository);
@@ -65,7 +98,7 @@ public class PostPaymentTests
         Assert.Equal(502, problem!.Status);
         Assert.Equal("The payment could not be processed by the bank.", problem.Title);
         Assert.Null(problem.Detail);
-        Assert.Equal(1, bank.CallCount);
+        Assert.Equal((HttpMethod.Post, "/payments"), Assert.Single(bank.Requests));
         Assert.Equal(0, repository.AddCount);
     }
 
@@ -93,7 +126,7 @@ public class PostPaymentTests
         Assert.Equal(
             new[] { nameof(request.Amount), nameof(request.CardNumber) },
             errors.Keys.OrderBy(key => key, StringComparer.Ordinal));
-        Assert.Equal(0, bank.CallCount);
+        Assert.Empty(bank.Requests);
         Assert.Equal(0, repository.AddCount);
     }
 
