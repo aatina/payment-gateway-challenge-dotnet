@@ -14,7 +14,8 @@
 	- Store and return only the last four card digits. Keep full card number and CVV out of logs.
 - Error handling
 	- For input validation we can send more specific errors - pre-`bankClient`. 
-	- Bank failures return a single 502 and nothing is stored. The detailed reason is only logged, never sent to the client.
+	- Bank failures return a single 502 and nothing is stored. The detailed reason is only logged, never sent to the client. `BankClient` wraps HTTP, JSON and timeout errors in `BankAuthorizationException`, 
+	- Future addition: Timeouts and idempotency - a timed-out bank call may have been authorized, so retrying without an idempotency key could charge twice.
 - Model changes 
 	- Full card number in request for validation
 	- Change CVV to string to allow for numbers starting with zero - eg. 012.
@@ -27,6 +28,11 @@
 	- Prioritise integration tests for the controller; unit tests cover services.
 - Observability
 	- Added logging (and tests for logs). with more time I would create a grafana dashboard for logging and alerting, and track product event metrics separately (eg mixpanel).
+- Assumptions
+	- Only GBP, EUR and USD are accepted, case-sensitive. 
+    - A card is valid until the end of its expiry month. 
+    - Amount must be greater than 0. 
+    - Storage is in-memory.
 - Hosting
 	- Dockerfile for payments service.
 	- With more time would add health checks. 
@@ -34,4 +40,4 @@
 	- Vulnerable packages - `dotnet list package --vulnerable` flags four high-sev (and one moderate) package vulnerabilities in the test project. Not upgraded in this.
 	- Status assumption - do we return the `rejected` status as part of the payment response? Rejected means that the validation step failed so nothing is persisted. Doesn't make sense to pass it in the response, removed it from the enum. Instead, rejected requests return a `400 ProblemDetails` titled "Payment rejected." with a list of validation errors.
 	- Automated e2e test against the bank simulator. For now, end-to-end flow can be tested manually (see README).
-	- Merchant auth (anyone can get any payment by id), idempotency, tls, secrets/config per env.
+	- Merchant auth (anyone can get any payment by id), idempotency (see error handling), tls, secrets/config per env.
