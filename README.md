@@ -47,6 +47,12 @@ dotnet run --project src/PaymentGateway.Api
 dotnet test
 ```
 
+The E2E tests start the bank simulator in a container with Testcontainers, so Docker must be running. To run everything except them:
+
+```powershell
+dotnet test --filter "Category!=E2E"
+```
+
 ## API
 
 | Endpoint | Description |

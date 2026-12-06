@@ -28,6 +28,7 @@
 	- e.g. can return list of errors vs stopping at first fail case
 - Testing 
 	- Prioritise integration tests for the controller; unit tests cover services.
+	- E2E tests runs against the bank simulator - which is in a Testcontainer. 
 - Observability
 	- Added logging (and tests for logs). with more time I would create a grafana dashboard with Otel instrumentation. In a real world scenario, i'd track product event metrics separately (eg mixpanel).
     - `TraceId` - included in every log line, and can be mapped to error responses which contain the same id.
@@ -42,5 +43,4 @@
 - Misc/Future additions
 	- Vulnerable packages - four high-sev (and one moderate) package vulnerabilities are flagged. Not upgraded in this.
 	- Status assumption - do we return the `rejected` status as part of the payment response? Rejected means that the validation step failed so nothing is persisted. Doesn't make sense to pass it in the response, removed it from the enum. Instead, rejected requests return a `400 ProblemDetails` titled "Payment rejected." with a list of validation errors.
-	- Automated e2e test against the bank simulator. For now, end-to-end flow can be tested manually (see README).
 	- Merchant auth (anyone can get any payment by id), idempotency (see error handling), tls, secrets/config per env.
